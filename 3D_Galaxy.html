@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Galaxy - Rotate Only Mode</title>
+    <style>
+        /* --- CSS STYLING --- */
+        /* Yahan hum page ka look set kar rahe hain */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            /* Scrollbars chupane ke liye */
+            background-color: #000;
+            /* Peeche ka rang kala (Black) */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            cursor: default;
+        }
+
+        /* Canvas wo jagah hai jahan 3D galaxy dikhegi */
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Camera ka video feed (ise hum chupa kar rakhte hain) */
+        #input_video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform: scaleX(-1);
+            /* Mirror effect taaki haath ulta na dikhe */
+            width: 160px;
+            height: 120px;
+            z-index: 10;
+            border-radius: 10px;
+            border: 2px solid #ff00cc;
+            display: none;
+            /* User ko ye video nahi dikhna chahiye */
+            opacity: 0.6;
+        }
+
+        /* Start Button aur Instructions ka box */
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            pointer-events: none;
+            /* Taaki mouse click galaxy par jaye, text par nahi */
+            background: rgba(0, 0, 0, 0.6);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(8px);
+            max-width: 300px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            transition: opacity 0.5s;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            background: linear-gradient(to right, #00ffff, #ff00cc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+        }
+
+        p {
+            font-size: 0.9rem;
+            color: #ddd;
+            margin-bottom: 10px;
+        }
+
+        .status {
+            font-weight: bold;
+            color: #00ffff;
+            font-size: 0.8rem;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        #start-btn {
+            pointer-events: auto;
+            /* Button click hona chahiye */
+            background: linear-gradient(to right, #00ffff, #ff00cc);
+            border: none;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 5px;
+            width: 100%;
+            text-transform: uppercase;
+            font-size: 0.9rem;
+        }
+
+        #start-btn:hover {
+            transform: scale(1.05);
+            /* Mouse upar jane par button bada hoga */
+            box-shadow: 0 0 15px rgba(255, 0, 204, 0.5);
+        }
+
+        /* Haath ka cursor (chhota circle) */
+        #hand-cursor {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(0, 255, 255, 0.8);
+            border-radius: 50%;
+            /* Circle banane ke liye */
+            pointer-events: none;
+            z-index: 100;
+            transform: translate(-50%, -50%);
+            /* Center align karne ke liye */
+            display: none;
+            /* Shuru mein chupa rahega */
+            box-shadow: 0 0 10px #00ffff, inset 0 0 5px #00ffff;
+            transition: width 0.1s, height 0.1s, border-color 0.2s;
+        }
+
+        #hand-cursor::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 4px;
+            height: 4px;
+            background: white;
+            border-radius: 50%;
+        }
+    </style>
+
+    <!-- Google MediaPipe Libraries: Ye AI tools hain jo haath detect karte hain -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+
+<body>
+
+    <!-- Ye video element camera feed lega -->
+    <video id="input_video" playsinline></video>
+    <!-- Ye wo cursor hai jo haath ke saath chalega -->
+    <div id="hand-cursor"></div>
+
+    <!-- UI Container (Sirf start mein dikhega) -->
+    <div id="ui-container">
+        <h1>Galaxy Controls</h1>
+        <p>1 Finger = Rotate Only</p>
+        <span id="status-text" class="status">Click below to start &rarr;</span>
+
+        <button id="start-btn" onclick="startCamera()">📸 Start</button>
+
+        <div style="margin-top: 15px; font-size: 0.8rem; color: #ccc; line-height: 1.6;">
+            <strong>Controls:</strong><br>
+            ✊ <strong>Mutthi Band:</strong> ZOOM IN<br>
+            🖐 <strong>Mutthi Khol:</strong> ZOOM OUT<br>
+            ☝️ <strong>1 Finger:</strong> ROTATE (Zoom Freezes)<br>
+            ✌️ <strong>2 Fingers:</strong> RED Color<br>
+            👌 <strong>3 Fingers:</strong> BLUE Color
+        </div>
+    </div>
+
+    <!-- Three.js Library: 3D Graphics ke liye -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- PART 1: Three.js Setup (3D Duniya banana) ---
+
+        // Scene: Ye hamara 3D world hai
+        const scene = new THREE.Scene();
+        // Fog: Door ki cheezein dhundhli dikhane ke liye (Deep space effect)
+        scene.fog = new THREE.FogExp2(0x050510, 0.001);
+
+        // Camera: Ye hamari aankh hai
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 20, 60); // Camera ko thoda door aur upar rakha
+        camera.lookAt(0, 0, 0); // Camera center ki taraf dekhega
+
+        // Renderer: Ye Scene aur Camera ko screen par draw karega
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // High quality graphics
+        renderer.toneMapping = THREE.ACESFilmicToneMapping; // Achhe colors ke liye
+        renderer.toneMappingExposure = 1.2;
+        document.body.appendChild(renderer.domElement); // Canvas ko body mein add karo
+
+        // Controls: Mouse se ghumane ke liye (Backup control)
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; // Smooth movement
+        controls.dampingFactor = 0.05;
+        controls.enablePan = false;
+
+        // Group: Saare sitaron ko ek group mein daalenge taaki sabko ek saath ghuma sakein
+        const galaxyGroup = new THREE.Group();
+        scene.add(galaxyGroup);
+
+        // --- PART 2: Galaxy Generation (Sitare banana) ---
+
+        // Settings: Galaxy kaisi dikhegi
+        const parameters = {
+            count: 80000,    // Kitne sitare honge
+            size: 60,        // Galaxy kitni badi hogi
+            branches: 4,     // Kitni bahein (arms) hongi
+            spin: 1.2,       // Kitna ghumav hoga
+            randomness: 0.6, // Sitare kitne bikhre honge
+            randomnessPower: 3,
+            insideColor: '#ffaa33', // Beech ka rang (Orange/Gold)
+            outsideColor: '#1b3984' // Bahar ka rang (Blue)
+        };
+
+        let geometry = null;
+        let material = null;
+        let points = null;
+
+        // Rangon ke liye storage variables
+        let colorsNormal = null;
+        let colorsRed = null;
+        let colorsBlue = null;
+        let colorsPink = null;
+        let currentTargetColors = null;
+
+        const generateGalaxy = () => {
+            // Agar purani galaxy hai, toh use hata do (Memory saaf karo)
+            if (points !== null) {
+                geometry.dispose();
+                material.dispose();
+                galaxyGroup.remove(points);
+            }
+
+            // Geometry: Sitaron ki position store karega
+            geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(parameters.count * 3); // x, y, z har star ke liye
+            const mixFactors = new Float32Array(parameters.count);
+            const randomnessArray = new Float32Array(parameters.count);
+
+            // Loop: Har ek sitare ki position calculate karo
+            for (let i = 0; i < parameters.count; i++) {
+                const i3 = i * 3;
+                const radius = Math.random() * parameters.size;
+                const spinAngle = radius * parameters.spin;
+                const branchAngle = (i % parameters.branches) / parameters.branches * Math.PI * 2;
+
+                // Randomness: Taaki galaxy ek dum straight line na lage
+                const randomX = Math.pow(Math.random(), parameters.randomnessPower) * (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius;
+                const randomY = Math.pow(Math.random(), parameters.randomnessPower) * (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius;
+                const randomZ = Math.pow(Math.random(), parameters.randomnessPower) * (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius;
+
+                // Final Position Math (Spiral Formula)
+                positions[i3] = Math.cos(branchAngle + spinAngle) * radius + randomX;
+                positions[i3 + 1] = randomY;
+                positions[i3 + 2] = Math.sin(branchAngle + spinAngle) * radius + randomZ;
+
+                mixFactors[i] = radius / parameters.size; // Rang mix karne ke liye
+                randomnessArray[i] = Math.random(); // Timtimane (Twinkle) ke liye
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aRandom', new THREE.BufferAttribute(randomnessArray, 1));
+
+            // Function: Alag-alag rang ke sets banane ke liye
+            const createColors = (inHex, outHex) => {
+                const buffer = new Float32Array(parameters.count * 3);
+                const cIn = new THREE.Color(inHex);
+                const cOut = new THREE.Color(outHex);
+                for (let i = 0; i < parameters.count; i++) {
+                    const i3 = i * 3;
+                    const mixed = cIn.clone().lerp(cOut, mixFactors[i]); // Mix inside & outside color
+
+                    // Thoda sa noise add karo taaki natural lage
+                    mixed.r += (Math.random() - 0.5) * 0.1;
+                    mixed.g += (Math.random() - 0.5) * 0.1;
+                    mixed.b += (Math.random() - 0.5) * 0.1;
+
+                    buffer[i3] = mixed.r;
+                    buffer[i3 + 1] = mixed.g;
+                    buffer[i3 + 2] = mixed.b;
+                }
+                return buffer;
+            };
+
+            // Saare rang taiyaar kar lo
+            colorsNormal = createColors(parameters.insideColor, parameters.outsideColor);
+            colorsRed = createColors('#ffaa00', '#ff0000'); // Laal Rang
+            colorsBlue = createColors('#00ffff', '#0000ff'); // Neela Rang
+            colorsPink = createColors('#ff00ff', '#aa00aa'); // Gulabi Rang
+
+            // Shuru mein Normal rang lagao
+            geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colorsNormal), 3));
+            currentTargetColors = colorsNormal;
+
+            // Material: Sitaron ka look (Chamak, Size)
+            material = new THREE.PointsMaterial({
+                size: 0.2,
+                sizeAttenuation: true, // Door ke sitare chhote dikhenge
+                depthWrite: false,
+                blending: THREE.AdditiveBlending, // Chamakne wala effect
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.9
+            });
+
+            // Points banakar Scene mein add karo
+            points = new THREE.Points(geometry, material);
+            galaxyGroup.add(points);
+        };
+
+        generateGalaxy();
+
+        // --- Background Stars (Peeche waale chhote sitare) ---
+        const bgGeometry = new THREE.BufferGeometry();
+        const bgCount = 3000;
+        const bgPos = new Float32Array(bgCount * 3);
+        for (let i = 0; i < bgCount * 3; i++) bgPos[i] = (Math.random() - 0.5) * 600;
+        bgGeometry.setAttribute('position', new THREE.BufferAttribute(bgPos, 3));
+        const bgMaterial = new THREE.PointsMaterial({ size: 0.6, color: 0x88ccff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending });
+        const bgStars = new THREE.Points(bgGeometry, bgMaterial);
+        scene.add(bgStars);
+
+        // --- PART 3: AI Logic (Haath se Control) ---
+
+        const videoElement = document.getElementById('input_video');
+        const statusText = document.getElementById('status-text');
+        const startBtn = document.getElementById('start-btn');
+        const handCursor = document.getElementById('hand-cursor');
+
+        let isHandDetected = false;
+
+        // Physics variables (Smooth movement ke liye)
+        let targetRotationX = 0;
+        let targetRotationY = 0;
+        let targetZoomSpeed = 0;
+        let currentZoomSpeed = 0;
+        let isFrozen = false; // "Stay" mode ke liye flag
+
+        // --- Yeh Function tab chalta hai jab AI haath detect karta hai ---
+        function onResults(results) {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                isHandDetected = true;
+                const landmarks = results.multiHandLandmarks[0];
+
+                // Index finger ki tip ki position (Ghumane ke liye)
+                const x = landmarks[8].x;
+                const y = landmarks[8].y;
+                const wrist = landmarks[0]; // Kalai (Wrist) ki position
+
+                // --- UNGLI GINNE KA LOGIC (Finger Counting) ---
+                // Hum check karte hain ki ungli ki tip, kalai se door hai ya paas
+                const isFingerOpen = (tipIdx, pipIdx) => {
+                    const dTip = Math.sqrt(Math.pow(landmarks[tipIdx].x - wrist.x, 2) + Math.pow(landmarks[tipIdx].y - wrist.y, 2));
+                    const dPip = Math.sqrt(Math.pow(landmarks[pipIdx].x - wrist.x, 2) + Math.pow(landmarks[pipIdx].y - wrist.y, 2));
+                    return dTip > dPip; // Agar Tip door hai, toh ungli khuli hai
+                };
+
+                let fingerCount = 0;
+                if (isFingerOpen(8, 6)) fingerCount++;   // Index Finger
+                if (isFingerOpen(12, 10)) fingerCount++; // Middle Finger
+                if (isFingerOpen(16, 14)) fingerCount++; // Ring Finger
+                if (isFingerOpen(20, 18)) fingerCount++; // Pinky Finger
+
+                // Cursor ko update karo
+                handCursor.style.display = 'block';
+                handCursor.style.left = `${(1 - x) * 100}%`;
+                handCursor.style.top = `${y * 100}%`;
+
+                // --- MAIN CONTROL DECISION ---
+
+                isFrozen = false; // By default freeze hatado
+
+                if (fingerCount === 0) {
+                    // *** 0 Ungli (Mutthi Band) -> ZOOM IN ***
+                    targetZoomSpeed = -2.0; // Negative speed matlab aage jana
+                    handCursor.style.borderColor = "#00ff00"; // Green border
+
+                } else if (fingerCount === 4) {
+                    // *** 4 Ungli (Mutthi Khol) -> ZOOM OUT ***
+                    targetZoomSpeed = 1.5; // Positive speed matlab peeche aana
+                    handCursor.style.borderColor = "#ff00ff"; // Pink border
+                    currentTargetColors = colorsPink;
+
+                } else if (fingerCount === 1) {
+                    // *** 1 Ungli -> ZOOM STOP + ROTATE ***
+                    targetZoomSpeed = 0; // Zoom roko (Freeze zoom)
+                    isFrozen = false; // Rotation chalu rakho (Allow rotation)
+                    handCursor.style.borderColor = "white";
+                    handCursor.style.backgroundColor = "white";
+
+                } else if (fingerCount === 2) {
+                    // *** 2 Ungli -> RED COLOR ***
+                    targetZoomSpeed = 0;
+                    handCursor.style.borderColor = "#ff0000";
+                    currentTargetColors = colorsRed; // Rang Laal karo
+
+                } else if (fingerCount === 3) {
+                    // *** 3 Ungli -> BLUE COLOR ***
+                    targetZoomSpeed = 0;
+                    handCursor.style.borderColor = "#00ffff";
+                    currentTargetColors = colorsBlue; // Rang Neela karo
+
+                } else {
+                    // *** Kuch samajh na aaye toh NEUTRAL ***
+                    targetZoomSpeed = 0;
+                    handCursor.style.borderColor = "white";
+                    currentTargetColors = colorsNormal;
+                }
+
+                // --- ROTATION LOGIC ---
+                // Agar Frozen nahi hai, tabhi ghumaao
+                if (!isFrozen) {
+                    // Screen center se ungli ki doori calculate karo
+                    const deltaX = (0.5 - x) * 5;
+                    const deltaY = (0.5 - y) * 3;
+                    // Dheere-dheere target value badhao (Smoothness ke liye)
+                    targetRotationY += deltaX * 0.05;
+                    targetRotationX += deltaY * 0.05;
+                }
+
+            } else {
+                // Agar haath gayab ho jaye
+                isHandDetected = false;
+                handCursor.style.display = 'none';
+                targetZoomSpeed = 0;
+            }
+        }
+
+        // MediaPipe Hands setup
+        const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+        hands.onResults(onResults);
+
+        // Camera start karne ka function
+        window.startCamera = async () => {
+            startBtn.textContent = "⌛ Starting...";
+            startBtn.disabled = true;
+            statusText.textContent = "Initializing...";
+            try {
+                const cameraUtils = new Camera(videoElement, {
+                    onFrame: async () => { await hands.send({ image: videoElement }); },
+                    width: 640, height: 480
+                });
+                await cameraUtils.start();
+                videoElement.style.display = 'block';
+                statusText.innerHTML = "✅ ACTIVE";
+                statusText.style.color = "#00ff00";
+                // UI hata do taaki safaayi dikhe
+                document.getElementById('ui-container').style.display = 'none';
+            } catch (e) {
+                console.error(e);
+                statusText.innerHTML = "❌ Camera Failed.";
+                startBtn.disabled = false;
+            }
+        };
+
+        // --- PART 4: Animation Loop (Ye code baar-baar chalta hai) ---
+        const clock = new THREE.Clock();
+        let wasHandDetected = false;
+
+        const tick = () => {
+            const elapsedTime = clock.getElapsedTime();
+            controls.update(); // Mouse controls update
+
+            if (isHandDetected) {
+                // Agar haath abhi-abhi aaya hai, toh current rotation set karo taaki jhatka na lage
+                if (!wasHandDetected) {
+                    targetRotationX = galaxyGroup.rotation.x;
+                    targetRotationY = galaxyGroup.rotation.y;
+                }
+
+                // Apply Rotation (Smoothly)
+                if (!isFrozen) {
+                    // Current rotation ko Target rotation ki taraf le jao (Lerp)
+                    galaxyGroup.rotation.y += (targetRotationY - galaxyGroup.rotation.y) * 0.08;
+                    galaxyGroup.rotation.x += (targetRotationX - galaxyGroup.rotation.x) * 0.08;
+                }
+
+                // Zoom Logic (Omni-directional)
+                // Speed ko smooth karo
+                currentZoomSpeed += (targetZoomSpeed - currentZoomSpeed) * 0.1;
+
+                // Camera ko center (0,0,0) ki disha mein aage/peeche karo
+                const offset = camera.position.clone().sub(new THREE.Vector3(0, 0, 0));
+                let distance = offset.length(); // Abhi kitni doori hai
+                distance += currentZoomSpeed; // Nayi doori
+
+                // Limits: Zyada paas ya door na jaye
+                if (distance < 2) distance = 2;
+                if (distance > 200) distance = 200;
+
+                // Nayi position set karo
+                offset.normalize().multiplyScalar(distance);
+                camera.position.copy(offset);
+
+            } else {
+                // IDLE STATE: Jab haath na ho
+                galaxyGroup.rotation.y += 0.003; // Dheere dheere ghumao
+                galaxyGroup.rotation.x *= 0.99; // Seedha karo
+                bgStars.rotation.y = -galaxyGroup.rotation.y * 0.15;
+
+                // Zoom roko
+                currentZoomSpeed *= 0.9;
+                const offset = camera.position.clone();
+                let dist = offset.length();
+                dist += currentZoomSpeed;
+                if (dist > 200) dist = 200;
+                offset.normalize().multiplyScalar(dist);
+                camera.position.copy(offset);
+            }
+
+            // COLOR BLENDING: Rang dheere dheere badlo
+            if (currentTargetColors && points) {
+                const current = geometry.attributes.color.array;
+                const target = currentTargetColors;
+                // Har star ka rang update karo
+                for (let i = 0; i < parameters.count; i++) {
+                    const i3 = i * 3;
+                    // Formula: current = current + (target - current) * speed
+                    current[i3] += (target[i3] - current[i3]) * 0.08;
+                    current[i3 + 1] += (target[i3 + 1] - current[i3 + 1]) * 0.08;
+                    current[i3 + 2] += (target[i3 + 2] - current[i3 + 2]) * 0.08;
+                }
+                geometry.attributes.color.needsUpdate = true;
+            }
+
+            // Twinkle Effect: Sitaron ka size chhota bada karo
+            if (material) material.size = 0.2 + Math.sin(elapsedTime * 2) * 0.05;
+
+            wasHandDetected = isHandDetected;
+
+            // Final Render: Screen par dikhao
+            renderer.render(scene, camera);
+
+            // Agla frame request karo (Loop chalta rahega)
+            window.requestAnimationFrame(tick);
+        };
+
+        tick(); // Loop start karo
+
+        // Window Resize: Agar screen choti badi ho toh adjust karo
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+
+</html>
